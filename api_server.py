@@ -9,10 +9,18 @@
 环境变量：
     TTS_DEVICE=cuda:0|cpu   TTS_DTYPE=bfloat16|float16|float32
     TTS_ATTN=sdpa|eager|flash_attention_2   TTS_PORT=8010
+
+伪流式：
+    模型本身不支持真正的流式生成，服务端将长文本按句切分后逐句合成、
+    边合成边推送（chunked transfer），客户端收到第一句即可开始播放。
+    - POST /api/voice-clone   增加 "stream": true（推送 PCM s16le 裸流）
+    - POST /v1/audio/speech   增加 "stream": true（按 response_format 推送，
+      推荐 pcm 或 mp3；响应头 X-Sample-Rate/X-Sample-Format/X-Channels 描述 PCM）
 """
 import io
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -27,7 +35,7 @@ import torch
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
 from qwen_tts import Qwen3TTSModel
@@ -86,6 +94,7 @@ class SampleParams(BaseModel):
 class CloneReq(BaseModel):
     text: str
     language: str = "Chinese"
+    stream: bool = False
     sample: Optional[SampleParams] = None
 
 
@@ -102,6 +111,7 @@ class OpenAISpeechReq(BaseModel):
     voice: str = "alloy"
     response_format: str = "mp3"
     speed: float = 1.0
+    stream: bool = False
 
 
 def ensure_model():
@@ -210,6 +220,71 @@ def to_wav_response(wav, sr, filename="tts.wav"):
     )
 
 
+_SENT_RE = re.compile(r"[^。！？；!?;.…]+[。！？；!?;.…]*")
+
+
+def _split_sentences(text, min_chars=12):
+    """把长文本切成适合逐段合成的句子（保留结尾标点，过短片段并入前句）。"""
+    sents = []
+    for part in _SENT_RE.findall(text or ""):
+        part = part.strip()
+        if not part:
+            continue
+        if sents and (len(sents[-1]) < min_chars or len(part) < min_chars):
+            sents[-1] += part
+        else:
+            sents.append(part)
+    return sents or ([text.strip()] if (text or "").strip() else [])
+
+
+def _pcm_bytes(wav):
+    wav = np.asarray(wav, dtype=np.float32)
+    return (np.clip(wav, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+
+
+def _apply_speed(wav, sr, speed):
+    speed = float(speed) or 1.0
+    if 0.25 <= speed <= 4.0 and abs(speed - 1.0) > 0.01:
+        return librosa.resample(wav, orig_sr=sr, target_sr=int(sr * speed))
+    return wav
+
+
+def _encode_chunk(wav, sr, fmt):
+    if fmt in ("mp3", "aac", "opus"):
+        data, _ = encode_audio(wav, sr, fmt)
+        return data
+    return _pcm_bytes(wav)
+
+
+def _stream_response(prompt, text, language, kw, fmt="pcm", speed=1.0, tag="stream"):
+    """伪流式：先同步合成第一句以确定采样率并尽早返回响应头，
+    其余句子在生成器中逐句合成、边合成边推送。"""
+    sents = _split_sentences(text)
+    if not sents:
+        raise HTTPException(status_code=400, detail="文本切分后无可合成内容")
+    first_wav, sr, _ = _synthesize(prompt, sents[0], language, kw)
+
+    def gen():
+        wav = _apply_speed(first_wav, sr, speed)
+        print(f"[api] {tag} 流式 1/{len(sents)}：{sents[0][:20]}")
+        yield _encode_chunk(wav, sr, fmt)
+        for i, sent in enumerate(sents[1:], 2):
+            w, s, elapsed = _synthesize(prompt, sent, language, kw)
+            w = _apply_speed(w, s, speed)
+            print(f"[api] {tag} 流式 {i}/{len(sents)} ({len(w)/s:.2f}s, 耗时 {elapsed:.2f}s)：{sent[:20]}")
+            yield _encode_chunk(w, s, fmt)
+
+    if fmt == "pcm":
+        media_type = "application/octet-stream"
+        headers = {"X-Sample-Rate": str(sr), "X-Sample-Format": "s16le", "X-Channels": "1"}
+    else:
+        media_type = {"mp3": "audio/mpeg", "aac": "audio/aac", "opus": "audio/ogg"}[fmt]
+        headers = {}
+    headers["Cache-Control"] = "no-store"
+    headers["X-Stream"] = f"sentence-chunked; total={len(sents)}"
+    return StreamingResponse(gen(), media_type=media_type, headers=headers)
+
+
 @asynccontextmanager
 async def lifespan(app):
     global fixed_voice
@@ -241,14 +316,17 @@ def status():
 
 @app.post("/api/voice-clone")
 def voice_clone(req: CloneReq):
-    """用固定音色合成语音，返回 WAV 音频字节。"""
+    """用固定音色合成语音，返回 WAV 音频字节；stream=true 时逐句推送 PCM 裸流。"""
     try:
         if not req.text.strip():
             raise HTTPException(status_code=400, detail="text 不能为空")
         prompt = ensure_clone_prompt()
         if prompt is None:
             raise HTTPException(status_code=400, detail="尚未固定音色：请先用界面「保存并导出音色」，或用 POST /api/fix-voice 上传参考音频")
-        wav, sr, elapsed = _synthesize(prompt, req.text, req.language, req.sample.merged() if req.sample else SAMPLING_DEFAULTS)
+        kw = req.sample.merged() if req.sample else SAMPLING_DEFAULTS
+        if req.stream:
+            return _stream_response(prompt, req.text, req.language, kw, fmt="pcm", tag="clone")
+        wav, sr, elapsed = _synthesize(prompt, req.text, req.language, kw)
         print(f"[api] clone 生成 {len(wav)/sr:.2f}s 音频，耗时 {elapsed:.2f}s")
         fname = time.strftime("clone_%Y%m%d_%H%M%S.wav")
         sf.write(os.path.join(OUTPUT_DIR, fname), wav, sr)
@@ -317,7 +395,7 @@ def list_models():
 
 @app.post("/v1/audio/speech")
 async def openai_speech(req: OpenAISpeechReq):
-    """OpenAI 兼容 TTS 端点。voice 参数选音色，默认回退固定音色。"""
+    """OpenAI 兼容 TTS 端点。voice 参数选音色，默认回退固定音色；stream=true 时逐句推送。"""
     try:
         text = (req.input or "").strip()
         if not text:
@@ -325,6 +403,11 @@ async def openai_speech(req: OpenAISpeechReq):
         prompt = get_voice_prompt(req.voice)
         if prompt is None:
             raise HTTPException(status_code=400, detail="尚未固定音色：请用界面「保存并导出音色」或 POST /api/fix-voice")
+        fmt = (req.response_format or "mp3").lower()
+        if req.stream:
+            if fmt not in ("pcm", "mp3", "aac", "opus"):
+                raise HTTPException(status_code=400, detail=f"response_format={fmt} 不支持流式，请用 pcm 或 mp3/aac/opus")
+            return _stream_response(prompt, text, "Auto", SAMPLING_DEFAULTS, fmt=fmt, speed=req.speed, tag="speech")
         wav, sr, elapsed = _synthesize(prompt, text, "Auto", SAMPLING_DEFAULTS)
         speed = float(req.speed) or 1.0
         if 0.25 <= speed <= 4.0 and abs(speed - 1.0) > 0.01:

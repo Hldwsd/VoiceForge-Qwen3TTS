@@ -45,23 +45,16 @@ VoiceForge-Qwen3TTS/
 
 ## Installation
 
-### One-click install (Windows, recommended)
+### One-click install (recommended)
 
-#### Step 1: Prepare the offline dependencies `requirements\`
-
-- **All-in-one pack users**: the pack already contains the `requirements\` folder — skip this step.
-- **Source-only users**: first download **`VoiceForge-Qwen3TTS-requirements.7z.001` and `.002`** from the [Releases](https://github.com/Hldwsd/VoiceForge-Qwen3TTS/releases) page. ⚠️ These two files are **split volumes of a single archive**: you must download **both** files into the **same folder**, then extract the `.001` (using 7-Zip / Bandizip or any tool that supports 7z multi-volume archives). It will automatically merge and restore the complete `requirements\` folder. Extraction fails if either volume is missing.
-
-#### Step 2: Run the installer
-
-Double-click either script and wait:
+After unzipping the pack, double-click either script and wait:
 
 | Script | Model download route | Notes |
 |---|---|---|
 | `install-huggingface.bat` | HuggingFace | Probes the network and falls back to `hf-mirror.com` automatically when `huggingface.co` is unreachable |
 | `install-modelscope.bat` | ModelScope | Fast in mainland China; installs modelscope online |
 
-The script will automatically:
+Both automatically:
 
 1. Unpack portable Python into `runtime\` (no local Python installation needed);
 2. Install **all** dependencies offline from `requirements\` (torch is the CUDA 12.8 build, supporting newer GPUs such as RTX 50 series);
@@ -69,9 +62,7 @@ The script will automatically:
 
 > The only steps needing network: the get-pip bootstrap, modelscope (ModelScope route only), and the model downloads.
 
-#### Step 3: Launch
-
-Run `start.bat`, then open http://127.0.0.1:7860 in your browser.
+Then run `start.bat`.
 
 ### Manual model download (optional)
 
@@ -136,9 +127,9 @@ Visit http://127.0.0.1:8010/docs for the interactive docs.
 
 | Endpoint | Description |
 |---|---|
-| `POST /api/voice-clone` | Synthesize with the fixed voice, returns WAV. Body: `{"text": "...", "language": "Chinese", "sample": {...}}` |
+| `POST /api/voice-clone` | Synthesize with the fixed voice, returns WAV. Body: `{"text": "...", "language": "Chinese", "stream": false, "sample": {...}}` |
 | `POST /api/fix-voice` | multipart upload of reference audio + `ref_text`/`x_vector_only_mode`/`name`; fixes and saves the voice |
-| `POST /v1/audio/speech` | OpenAI-compatible endpoint: `{"model":"Qwen3-TTS","input":"...","voice":"myvoice","response_format":"mp3"}` |
+| `POST /v1/audio/speech` | OpenAI-compatible endpoint: `{"model":"Qwen3-TTS","input":"...","voice":"myvoice","response_format":"mp3","stream":false}` |
 | `GET /v1/models` | List models |
 | `GET /api/status` | Server & voice status |
 
@@ -156,6 +147,30 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   -d '{"model":"Qwen3-TTS","input":"你好呀","voice":"XiaoA","response_format":"mp3"}' \
   -o out.mp3
 ```
+
+**Pseudo-streaming (synthesize-and-play long texts)**
+
+The model itself has no true streaming generation. The server splits long text into
+sentences and **synthesizes them one by one, pushing each chunk as soon as it is ready**
+(chunked transfer), so the client can start playback after the first sentence instead of
+waiting for the whole text. For a ~50 s full generation, time-to-first-audio drops from
+~50 s to ~8 s.
+
+```bash
+# voice-clone: stream=true pushes a raw PCM stream (s16le mono; sample rate in the X-Sample-Rate header)
+curl -N -X POST http://127.0.0.1:8010/api/voice-clone \
+  -H "Content-Type: application/json" \
+  -d '{"text":"第一句话……第二句话……","stream":true}' --output - | ffplay -
+
+# OpenAI-compatible: stream=true pushes chunks encoded per response_format (pcm or mp3 recommended)
+curl -N -X POST http://127.0.0.1:8010/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"model":"Qwen3-TTS","input":"第一句话……","voice":"XiaoA","response_format":"mp3","stream":true}' \
+  --output - | ffplay -
+```
+
+Streaming response headers: `X-Stream: sentence-chunked; total=N` (number of sentences);
+PCM also carries `X-Sample-Rate` / `X-Sample-Format: s16le` / `X-Channels: 1`.
 
 ### Environment variables (API server)
 

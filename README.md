@@ -45,33 +45,24 @@ VoiceForge-Qwen3TTS/
 
 ## 安装
 
-### 一键安装（Windows，推荐）
+### 一键安装（推荐）
 
-#### 第 1 步：准备离线依赖 `requirements\`
-
-- **整合包用户**：包内自带 `requirements\` 文件夹，直接跳过这一步。
-- **仅下载源码的用户**：先到 [Releases](https://github.com/Hldwsd/VoiceForge-Qwen3TTS/releases) 页下载附件 **`VoiceForge-Qwen3TTS-requirements.7z.001` 与 `.002`**。⚠️ 这两个文件是同一个压缩包的**分卷**：必须**全部下载**并放进**同一文件夹**，再解压其中的 `.001`（用 7-Zip / Bandizip 等支持 7z 分卷的工具），即自动合并还原出完整的 `requirements\` 文件夹。缺少任何一个卷都无法解压。
-
-#### 第 2 步：运行安装脚本
-
-双击任一脚本，按提示等待完成：
+解压整合包后双击任一脚本，按提示等待完成即可：
 
 | 脚本 | 模型下载路线 | 说明 |
 |---|---|---|
 | `install-huggingface.bat` | HuggingFace | 自动探测网络，`huggingface.co` 不通时自动切换 `hf-mirror.com` 镜像 |
 | `install-modelscope.bat` | 魔塔 ModelScope | 国内速度快；会在线安装 modelscope |
 
-脚本会自动完成：
+两者都会自动完成：
 
 1. 解压便携版 Python 到 `runtime\`（无需在本机安装 Python）；
 2. 从 `requirements\` **离线**安装全部依赖（torch 为 CUDA 12.8 构建，支持 RTX 50 系等新架构）；
 3. 下载两个模型到 `model-base` / `model-voiceDesign`（约 8.4 GB，支持断点续传，重复运行自动跳过已下载文件）。
 
-> 唯一需要联网的就是第 2 步中的 get-pip 引导、modelscope（仅 ModelScope 路线）与第 3 步的模型下载。
+> 唯一需要联网的就是第 2 步的 get-pip 引导、modelscope（仅 ModelScope 路线）与第 3 步的模型下载。
 
-#### 第 3 步：启动
-
-运行 `start.bat`，浏览器打开 http://127.0.0.1:7860 即可使用。
+完成后运行 `start.bat` 即可使用。
 
 ### 手动下载模型（可选）
 
@@ -136,9 +127,9 @@ python api_server.py
 
 | 端点 | 说明 |
 |---|---|
-| `POST /api/voice-clone` | 用固定音色合成，返回 WAV。请求体 `{"text": "...", "language": "Chinese", "sample": {...}}` |
+| `POST /api/voice-clone` | 用固定音色合成，返回 WAV。请求体 `{"text": "...", "language": "Chinese", "stream": false, "sample": {...}}` |
 | `POST /api/fix-voice` | multipart 上传参考音频 + `ref_text`/`x_vector_only_mode`/`name`，固定并保存音色 |
-| `POST /v1/audio/speech` | OpenAI 兼容端点，`{"model":"Qwen3-TTS","input":"...","voice":"myvoice","response_format":"mp3"}` |
+| `POST /v1/audio/speech` | OpenAI 兼容端点，`{"model":"Qwen3-TTS","input":"...","voice":"myvoice","response_format":"mp3","stream":false}` |
 | `GET /v1/models` | 列出模型 |
 | `GET /api/status` | 服务与音色状态 |
 
@@ -156,6 +147,28 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   -d '{"model":"Qwen3-TTS","input":"你好呀","voice":"XiaoA","response_format":"mp3"}' \
   -o out.mp3
 ```
+
+**伪流式（长文本边合成边播放）**
+
+模型本身不支持真正的流式生成，服务端会把长文本按句切分后**逐句合成、边合成边推送**
+（chunked transfer），客户端收到第一句即可开始播放，无需等整段合成完。
+实测约 50 秒的整段文本，首包延迟从 ~50s 降到 ~8s。
+
+```bash
+# voice-clone：stream=true 推送 PCM 裸流（s16le 单声道，采样率见响应头 X-Sample-Rate）
+curl -N -X POST http://127.0.0.1:8010/api/voice-clone \
+  -H "Content-Type: application/json" \
+  -d '{"text":"第一句话……第二句话……","stream":true}' --output - | ffplay -
+
+# OpenAI 兼容：stream=true 按 response_format 推送（推荐 pcm 或 mp3）
+curl -N -X POST http://127.0.0.1:8010/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"model":"Qwen3-TTS","input":"第一句话……","voice":"XiaoA","response_format":"mp3","stream":true}' \
+  --output - | ffplay -
+```
+
+流式响应头：`X-Stream: sentence-chunked; total=N`（切分句数）；PCM 另有
+`X-Sample-Rate` / `X-Sample-Format: s16le` / `X-Channels: 1`。
 
 ### 环境变量（API 服务）
 
