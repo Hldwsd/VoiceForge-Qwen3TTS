@@ -62,6 +62,8 @@ VoiceForge-Qwen3TTS/
 
 > 唯一需要联网的就是第 2 步的 get-pip 引导、modelscope（仅 ModelScope 路线）与第 3 步的模型下载。
 
+> 整合包不含 `requirements\` 时（例如仅有源码），可从 [Releases](https://github.com/Hldwsd/VoiceForge-Qwen3TTS/releases) 页下载 `VoiceForge-Qwen3TTS-requirements.7z.001 / .002` 分卷，放在同一目录后解压 `.001` 得到 `requirements\` 文件夹。
+
 完成后运行 `start.bat` 即可使用。
 
 ### 手动下载模型（可选）

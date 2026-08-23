@@ -62,6 +62,8 @@ Both automatically:
 
 > The only steps needing network: the get-pip bootstrap, modelscope (ModelScope route only), and the model downloads.
 
+> If the pack has no `requirements\` folder (e.g. source-only download), grab `VoiceForge-Qwen3TTS-requirements.7z.001 / .002` from the [Releases](https://github.com/Hldwsd/VoiceForge-Qwen3TTS/releases) page, put them in one folder and extract the `.001` to restore `requirements\`.
+
 Then run `start.bat`.
 
 ### Manual model download (optional)
