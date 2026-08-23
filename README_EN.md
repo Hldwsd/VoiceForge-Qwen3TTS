@@ -45,16 +45,23 @@ VoiceForge-Qwen3TTS/
 
 ## Installation
 
-### One-click install (recommended)
+### One-click install (Windows, recommended)
 
-After unzipping the pack, double-click either script and wait:
+#### Step 1: Prepare the offline dependencies `requirements\`
+
+- **All-in-one pack users**: the pack already contains the `requirements\` folder — skip this step.
+- **Source-only users**: first download **`VoiceForge-Qwen3TTS-requirements.7z.001` and `.002`** from the [Releases](https://github.com/Hldwsd/VoiceForge-Qwen3TTS/releases) page. ⚠️ These two files are **split volumes of a single archive**: you must download **both** files into the **same folder**, then extract the `.001` (using 7-Zip / Bandizip or any tool that supports 7z multi-volume archives). It will automatically merge and restore the complete `requirements\` folder. Extraction fails if either volume is missing.
+
+#### Step 2: Run the installer
+
+Double-click either script and wait:
 
 | Script | Model download route | Notes |
 |---|---|---|
 | `install-huggingface.bat` | HuggingFace | Probes the network and falls back to `hf-mirror.com` automatically when `huggingface.co` is unreachable |
 | `install-modelscope.bat` | ModelScope | Fast in mainland China; installs modelscope online |
 
-Both automatically:
+The script will automatically:
 
 1. Unpack portable Python into `runtime\` (no local Python installation needed);
 2. Install **all** dependencies offline from `requirements\` (torch is the CUDA 12.8 build, supporting newer GPUs such as RTX 50 series);
@@ -62,9 +69,9 @@ Both automatically:
 
 > The only steps needing network: the get-pip bootstrap, modelscope (ModelScope route only), and the model downloads.
 
-> If the pack has no `requirements\` folder (e.g. source-only download), grab `VoiceForge-Qwen3TTS-requirements.7z.001 / .002` from the [Releases](https://github.com/Hldwsd/VoiceForge-Qwen3TTS/releases) page, put them in one folder and extract the `.001` to restore `requirements\`.
+#### Step 3: Launch
 
-Then run `start.bat`.
+Run `start.bat`, then open http://127.0.0.1:7860 in your browser.
 
 ### Manual model download (optional)
 

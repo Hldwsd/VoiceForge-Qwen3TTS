@@ -45,26 +45,33 @@ VoiceForge-Qwen3TTS/
 
 ## 安装
 
-### 一键安装（推荐）
+### 一键安装（Windows，推荐）
 
-解压整合包后双击任一脚本，按提示等待完成即可：
+#### 第 1 步：准备离线依赖 `requirements\`
+
+- **整合包用户**：包内自带 `requirements\` 文件夹，直接跳过这一步。
+- **仅下载源码的用户**：先到 [Releases](https://github.com/Hldwsd/VoiceForge-Qwen3TTS/releases) 页下载附件 **`VoiceForge-Qwen3TTS-requirements.7z.001` 与 `.002`**。⚠️ 这两个文件是同一个压缩包的**分卷**：必须**全部下载**并放进**同一文件夹**，再解压其中的 `.001`（用 7-Zip / Bandizip 等支持 7z 分卷的工具），即自动合并还原出完整的 `requirements\` 文件夹。缺少任何一个卷都无法解压。
+
+#### 第 2 步：运行安装脚本
+
+双击任一脚本，按提示等待完成：
 
 | 脚本 | 模型下载路线 | 说明 |
 |---|---|---|
 | `install-huggingface.bat` | HuggingFace | 自动探测网络，`huggingface.co` 不通时自动切换 `hf-mirror.com` 镜像 |
 | `install-modelscope.bat` | 魔塔 ModelScope | 国内速度快；会在线安装 modelscope |
 
-两者都会自动完成：
+脚本会自动完成：
 
 1. 解压便携版 Python 到 `runtime\`（无需在本机安装 Python）；
 2. 从 `requirements\` **离线**安装全部依赖（torch 为 CUDA 12.8 构建，支持 RTX 50 系等新架构）；
 3. 下载两个模型到 `model-base` / `model-voiceDesign`（约 8.4 GB，支持断点续传，重复运行自动跳过已下载文件）。
 
-> 唯一需要联网的就是第 2 步的 get-pip 引导、modelscope（仅 ModelScope 路线）与第 3 步的模型下载。
+> 唯一需要联网的就是第 2 步中的 get-pip 引导、modelscope（仅 ModelScope 路线）与第 3 步的模型下载。
 
-> 整合包不含 `requirements\` 时（例如仅有源码），可从 [Releases](https://github.com/Hldwsd/VoiceForge-Qwen3TTS/releases) 页下载 `VoiceForge-Qwen3TTS-requirements.7z.001 / .002` 分卷，放在同一目录后解压 `.001` 得到 `requirements\` 文件夹。
+#### 第 3 步：启动
 
-完成后运行 `start.bat` 即可使用。
+运行 `start.bat`，浏览器打开 http://127.0.0.1:7860 即可使用。
 
 ### 手动下载模型（可选）
 
