@@ -1,0 +1,23 @@
+# Requires Python 3.10+
+gradio>=4.0
+qwen-tts>=0.1.0
+transformers>=4.44
+torch==2.7.1+cu128
+torchaudio==2.7.1+cu128
+numpy
+scipy
+soundfile>=0.12
+librosa>=0.10
+soxr
+einops
+accelerate>=0.30
+sentencepiece
+protobuf
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart
+pydantic>=2.0
+huggingface_hub
+
+# CUDA 版 torch（请按需选择，示例：CUDA 12.1）
+# pip install torch --index-url https://download.pytorch.org/whl/cu121

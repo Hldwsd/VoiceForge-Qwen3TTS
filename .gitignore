@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 虚拟环境
+venv/
+.venv/
+
+# 本地大模型（体积大，不入库，使用前请按 README 从 HuggingFace 下载）
+model-voiceDesign/
+model-base/
+
+# 整合包离线素材与运行时（体积大，不入库）
+runtime/
+requirements/
+
+# 运行产物
+outputs/
+voices/
+fixed_voice.json
+ui_settings.json
+*.wav
+*.mp3
+*.flac
+
+# 日志 / 临时
+install_log.txt
+smoke_log.txt
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
