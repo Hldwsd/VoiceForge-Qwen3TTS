@@ -27,10 +27,13 @@ echo   OpenAI:  POST /v1/audio/speech
 echo  ====================================
 echo   [Save VRAM] auto loads Clone model only;
 echo   for CPU-only set TTS_DEVICE=cpu
+echo   [Streaming] OFF - requests with "stream":true return
+echo   full audio; run start_api_stream.bat to enable streaming.
 echo.
 rem set "TTS_DEVICE=cpu"
 rem set "TTS_PORT=8010"
 rem set "TTS_DTYPE=bfloat16"
+rem set "TTS_STREAM=1"
 echo.
 "%PY%" api_server.py
 if errorlevel 1 echo  [ERROR] API server exited with an error - check the log above.

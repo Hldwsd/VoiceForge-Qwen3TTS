@@ -118,7 +118,8 @@ python app.py
 ### 2. API 服务（固定音色复用）
 
 ```bash
-start_api.bat     # Windows，自动使用项目内 runtime\python.exe
+start_api.bat            # 标准模式（默认）：忽略 stream 参数，始终返回完整音频，兼容所有客户端
+start_api_stream.bat     # 流式模式：长文本按句切分、边合成边推送（等价于设 TTS_STREAM=1）
 # 或
 python api_server.py
 ```
@@ -148,11 +149,14 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   -o out.mp3
 ```
 
-**伪流式（长文本边合成边播放）**
+**伪流式（长文本边合成边播放，需用 `start_api_stream.bat` 启动）**
 
-模型本身不支持真正的流式生成，服务端会把长文本按句切分后**逐句合成、边合成边推送**
-（chunked transfer），客户端收到第一句即可开始播放，无需等整段合成完。
+模型本身不支持真正的流式生成，流式模式下服务端会把长文本按句切分后**逐句合成、
+边合成边推送**（chunked transfer），客户端收到第一句即可开始播放，无需等整段合成完。
 实测约 50 秒的整段文本，首包延迟从 ~50s 降到 ~8s。
+
+> 接入不支持流式响应的客户端（部分 OpenAI SDK 封装等）时请用标准模式 `start_api.bat`：
+> 即使请求里带了 `"stream": true` 也会被忽略，始终返回完整音频。
 
 ```bash
 # voice-clone：stream=true 推送 PCM 裸流（s16le 单声道，采样率见响应头 X-Sample-Rate）
@@ -178,6 +182,7 @@ curl -N -X POST http://127.0.0.1:8010/v1/audio/speech \
 | `TTS_DTYPE` | `bfloat16` | 精度，可选 `float16` / `float32` |
 | `TTS_ATTN` | `sdpa` | 注意力实现，可换 `eager` |
 | `TTS_PORT` | `8010` | 服务端口 |
+| `TTS_STREAM` | `0` | 伪流式开关；`1` 时支持 `"stream": true` 逐句推送（标准模式下该参数被忽略） |
 
 ## 常见问题
 

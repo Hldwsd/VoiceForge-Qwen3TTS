@@ -10,12 +10,14 @@
     TTS_DEVICE=cuda:0|cpu   TTS_DTYPE=bfloat16|float16|float32
     TTS_ATTN=sdpa|eager|flash_attention_2   TTS_PORT=8010
 
-伪流式：
+伪流式（默认关闭，设 TTS_STREAM=1 或用 start_api_stream.bat 启动时开启）：
     模型本身不支持真正的流式生成，服务端将长文本按句切分后逐句合成、
     边合成边推送（chunked transfer），客户端收到第一句即可开始播放。
     - POST /api/voice-clone   增加 "stream": true（推送 PCM s16le 裸流）
     - POST /v1/audio/speech   增加 "stream": true（按 response_format 推送，
       推荐 pcm 或 mp3；响应头 X-Sample-Rate/X-Sample-Format/X-Channels 描述 PCM）
+    关闭时忽略请求中的 "stream": true，始终返回完整音频——兼容不支持
+    流式响应的客户端。
 """
 import io
 import json
@@ -47,6 +49,7 @@ CLONE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model-base
 DEVICE = os.environ.get("TTS_DEVICE", "cuda:0")
 ATTN = os.environ.get("TTS_ATTN", "sdpa")
 PORT = int(os.environ.get("TTS_PORT", "8010"))
+STREAM_ENABLED = os.environ.get("TTS_STREAM", "0").strip().lower() not in ("0", "false", "no", "off")
 DTYPE = {
     "bfloat16": torch.bfloat16,
     "float16": torch.float16,
@@ -324,7 +327,7 @@ def voice_clone(req: CloneReq):
         if prompt is None:
             raise HTTPException(status_code=400, detail="尚未固定音色：请先用界面「保存并导出音色」，或用 POST /api/fix-voice 上传参考音频")
         kw = req.sample.merged() if req.sample else SAMPLING_DEFAULTS
-        if req.stream:
+        if req.stream and STREAM_ENABLED:
             return _stream_response(prompt, req.text, req.language, kw, fmt="pcm", tag="clone")
         wav, sr, elapsed = _synthesize(prompt, req.text, req.language, kw)
         print(f"[api] clone 生成 {len(wav)/sr:.2f}s 音频，耗时 {elapsed:.2f}s")
@@ -404,7 +407,7 @@ async def openai_speech(req: OpenAISpeechReq):
         if prompt is None:
             raise HTTPException(status_code=400, detail="尚未固定音色：请用界面「保存并导出音色」或 POST /api/fix-voice")
         fmt = (req.response_format or "mp3").lower()
-        if req.stream:
+        if req.stream and STREAM_ENABLED:
             if fmt not in ("pcm", "mp3", "aac", "opus"):
                 raise HTTPException(status_code=400, detail=f"response_format={fmt} 不支持流式，请用 pcm 或 mp3/aac/opus")
             return _stream_response(prompt, text, "Auto", SAMPLING_DEFAULTS, fmt=fmt, speed=req.speed, tag="speech")

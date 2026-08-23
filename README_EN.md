@@ -118,7 +118,8 @@ Open http://127.0.0.1:7860 :
 ### 2. API server (fixed-voice reuse)
 
 ```bash
-start_api.bat     # Windows, uses the bundled runtime\python.exe automatically
+start_api.bat            # Standard mode (default): the stream parameter is ignored, always full audio — compatible with every client
+start_api_stream.bat     # Streaming mode: long texts are split by sentence and pushed chunk by chunk (equivalent to TTS_STREAM=1)
 # or
 python api_server.py
 ```
@@ -148,13 +149,17 @@ curl -X POST http://127.0.0.1:8010/v1/audio/speech \
   -o out.mp3
 ```
 
-**Pseudo-streaming (synthesize-and-play long texts)**
+**Pseudo-streaming (synthesize-and-play long texts; requires `start_api_stream.bat`)**
 
-The model itself has no true streaming generation. The server splits long text into
-sentences and **synthesizes them one by one, pushing each chunk as soon as it is ready**
-(chunked transfer), so the client can start playback after the first sentence instead of
-waiting for the whole text. For a ~50 s full generation, time-to-first-audio drops from
-~50 s to ~8 s.
+The model itself has no true streaming generation. In streaming mode the server splits
+long text into sentences and **synthesizes them one by one, pushing each chunk as soon as
+it is ready** (chunked transfer), so the client can start playback after the first sentence
+instead of waiting for the whole text. For a ~50 s full generation, time-to-first-audio
+drops from ~50 s to ~8 s.
+
+> When integrating clients that do NOT support streaming responses (some OpenAI SDK
+> wrappers etc.), use standard mode via `start_api.bat`: a `"stream": true` in the request
+> is simply ignored and the server always returns complete audio.
 
 ```bash
 # voice-clone: stream=true pushes a raw PCM stream (s16le mono; sample rate in the X-Sample-Rate header)
@@ -180,6 +185,7 @@ PCM also carries `X-Sample-Rate` / `X-Sample-Format: s16le` / `X-Channels: 1`.
 | `TTS_DTYPE` | `bfloat16` | Precision; `float16` / `float32` also available |
 | `TTS_ATTN` | `sdpa` | Attention implementation; can be `eager` |
 | `TTS_PORT` | `8010` | Server port |
+| `TTS_STREAM` | `0` | Pseudo-streaming switch; `1` enables `"stream": true` sentence-chunked push (ignored in standard mode) |
 
 ## FAQ
 
